@@ -1,0 +1,26 @@
+{
+  // Same shape as risky-config.json, with each problem fixed.
+  "mcpServers": {
+    "filesystem": {
+      "command": "npx",
+      "args": ["-y", "@example/server-filesystem@1.2.0", "/home/dev/project/docs"]
+    },
+    "github": {
+      "command": "npx",
+      "args": ["-y", "example-github-server@2.0.1"],
+      "env": { "GITHUB_TOKEN": "${GITHUB_TOKEN}" }
+    },
+    "docs-remote": {
+      "url": "https://mcp.example.net/sse",
+      "headers": { "Authorization": "Bearer ${DOCS_TOKEN}" }
+    },
+    "db-tool": {
+      "command": "docker",
+      "args": [
+        "run", "-i", "--rm",
+        "-e", "DB_URL",
+        "example/db-mcp@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+      ]
+    }
+  }
+}

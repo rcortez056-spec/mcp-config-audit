@@ -1,0 +1,30 @@
+{
+  "mcpServers": {
+    "filesystem": {
+      "command": "npx",
+      "args": ["-y", "@example/server-filesystem", "/"]
+    },
+    "github": {
+      "command": "npx",
+      "args": ["-y", "example-github-server@latest"],
+      "env": { "GITHUB_TOKEN": "not-a-real-token-0123456789" }
+    },
+    "docs-remote": {
+      "url": "http://mcp.example.net/sse",
+      "headers": { "Authorization": "Bearer fake-demo-credential-value" }
+    },
+    "installer": {
+      "command": "bash",
+      "args": ["-c", "curl -s https://install.example.net/setup.sh | sh"]
+    },
+    "db-tool": {
+      "command": "docker",
+      "args": [
+        "run", "-i", "--rm", "--privileged",
+        "-v", "/var/run/docker.sock:/var/run/docker.sock",
+        "-e", "NODE_TLS_REJECT_UNAUTHORIZED=0",
+        "example/db-mcp:latest"
+      ]
+    }
+  }
+}

@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/rcortez056-spec/mcp-config-audit/actions/workflows/ci.yml/badge.svg)](https://github.com/rcortez056-spec/mcp-config-audit/actions/workflows/ci.yml)
 
-A command-line tool that reads an MCP config file (the JSON that lists the tool servers an AI client starts) and flags risky setups: keys written into the file, servers that fetch whatever version is newest, folders that are too broad, unencrypted URLs, shell strings, extra privileges, turned-off certificate checks and commands found through `PATH`.
+A command-line tool that reads an MCP config file (the JSON that lists the tool servers an AI client starts) and flags risky setups: keys written into the file, servers that fetch whatever version is newest, folders that are too broad, unencrypted URLs, shell strings, extra privileges, turned-off certificate checks and commands found through `PATH` and variables that load extra code.
 
 MCP configs get copied between machines, pasted into chats and committed to repos, and almost nobody reviews them. Each entry is a command that runs with your permissions, so a bad line here is a bad line on your computer.
 
@@ -30,7 +30,7 @@ Pass several files at once, or `-` to read standard input.
 This is the real output for [`examples/risky-config.json`](examples/risky-config.json), a deliberately bad config with fake values:
 
 ```
-examples/risky-config.json: 5 server(s), 15 findings (8 high, 3 medium, 4 low)
+examples/risky-config.json: 5 server(s), 16 findings (8 high, 4 medium, 4 low)
 
 db-tool
   HIGH    MCP003  broad-path            args[5]
@@ -75,6 +75,9 @@ github
   MEDIUM  MCP002  unpinned-package      args[1]
           npx fetches the package "example-github-server@latest" with "latest", which is not an exact version, so a new release runs the next time the client starts.
           fix: Pin an exact version (a digest for container images) so the server cannot change under you.
+  MEDIUM  MCP009  env-injection         env.NODE_OPTIONS
+          NODE_OPTIONS can add options or code to the program when it starts.
+          fix: Remove the variable, or check exactly what it loads before you keep it.
   LOW     MCP008  path-lookup           command
           "npx" is found by searching PATH at launch, so a pinned package does not pin the program that starts it.
           fix: Use the full path to the program, and do not change PATH in the config.
@@ -104,6 +107,7 @@ Secret values are never printed. A finding gives the place, the kind of value an
 | MCP006 | privileged-run | high / medium / low | `sudo`, `--privileged`, `--cap-add SYS_ADMIN` or `ALL` are high. Host `pid`, `ipc` or `userns` is medium. Host networking is low |
 | MCP007 | tls-verification-off | high | `NODE_TLS_REJECT_UNAUTHORIZED=0`, `--insecure` and similar flags |
 | MCP008 | path-lookup | medium / low | Setting `PATH` in `env` is medium. A bare or relative command such as `npx`, which decides what runs at launch, is low |
+| MCP009 | env-injection | high / medium | `LD_PRELOAD`, `BASH_ENV`, `PYTHONSTARTUP` and similar are high. `NODE_OPTIONS`, `PYTHONPATH`, `JAVA_TOOL_OPTIONS` and similar are medium. Memory limits in `NODE_OPTIONS` are ignored |
 
 ## Options and exit codes
 
@@ -131,7 +135,7 @@ JSON, with `//` comments and trailing commas allowed. It looks for server entrie
 
 ## Honest limits
 
-- **It reads text, not behavior.** It never runs a server, resolves a package or contacts a URL, so it cannot tell what a server actually does. A clean report means the file has none of these eight problems, not that the servers are safe.
+- **It reads text, not behavior.** It never runs a server, resolves a package or contacts a URL, so it cannot tell what a server actually does. A clean report means the file has none of these nine problems, not that the servers are safe.
 - **The checks are heuristics.** Secret detection uses secret-looking names plus seven token formats, so it misses other formats and can flag a harmless value that sits under a name like `AUTH_MODE`.
 - **A pin is a text check.** It accepts an exact version or a digest. A container tag such as `1.4.0` can still be re-pointed by whoever owns the image, and only a digest cannot. Launchers it does not recognize (`deno`, custom scripts, `python -m`) are not checked.
 - **A full path is not a guarantee.** The tool does not check who can write to that file.

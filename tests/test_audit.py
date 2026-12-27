@@ -259,7 +259,7 @@ class WholeFileTests(unittest.TestCase):
 
     def test_risky_example_triggers_every_rule(self):
         result = self.load("risky-config.json")
-        self.assertEqual({item.rule for item in result.findings}, {f"MCP00{n}" for n in range(1, 9)})
+        self.assertEqual({item.rule for item in result.findings}, {f"MCP00{n}" for n in range(1, 10)})
         self.assertEqual(len(result.servers), 5)
 
     def test_safe_example_is_clean(self):
@@ -271,6 +271,27 @@ class WholeFileTests(unittest.TestCase):
         result = self.load("risky-config.json")
         order = [item.severity for item in result.findings]
         self.assertEqual(order, sorted(order, key=("high", "medium", "low").index))
+
+
+class InjectionTests(unittest.TestCase):
+    def found(self, entry):
+        result = audit_config({"mcpServers": {"s": entry}})
+        return [(f.severity, f.where) for f in result.findings if f.rule == "MCP009"]
+
+    def test_loader_and_option_variables(self):
+        env = {"LD_PRELOAD": "/tmp/x.so", "NODE_OPTIONS": "--require /tmp/hook.js"}
+        self.assertEqual(
+            self.found({"command": "/usr/bin/s", "env": env}),
+            [("high", "env.LD_PRELOAD"), ("medium", "env.NODE_OPTIONS")],
+        )
+
+    def test_docker_env_argument(self):
+        entry = {"command": "/usr/bin/docker", "args": ["run", "-e", "PYTHONPATH=/tmp/lib"]}
+        self.assertEqual(self.found(entry), [("medium", "args[2]")])
+
+    def test_harmless_values_are_not_flagged(self):
+        env = {"NODE_OPTIONS": "--max-old-space-size=4096", "PYTHONPATH": "", "LOG_LEVEL": "debug"}
+        self.assertEqual(self.found({"command": "/usr/bin/s", "env": env}), [])
 
 
 class LookupTests(unittest.TestCase):

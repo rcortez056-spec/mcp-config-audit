@@ -7,7 +7,10 @@
     "github": {
       "command": "npx",
       "args": ["-y", "example-github-server@latest"],
-      "env": { "GITHUB_TOKEN": "not-a-real-token-0123456789" }
+      "env": {
+        "GITHUB_TOKEN": "not-a-real-token-0123456789",
+        "NODE_OPTIONS": "--require /tmp/hook.js"
+      }
     },
     "docs-remote": {
       "url": "http://mcp.example.net/sse",

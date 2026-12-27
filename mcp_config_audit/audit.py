@@ -32,6 +32,10 @@ RULES = {
     ),
     "MCP006": ("privileged-run", "Drop sudo and container privileges the server does not need."),
     "MCP007": ("tls-verification-off", "Remove the setting that turns certificate checks off."),
+    "MCP008": (
+        "path-lookup",
+        "Use the full path to the program, and do not change PATH in the config.",
+    ),
 }
 
 
@@ -468,6 +472,7 @@ class _ServerAudit:
         self.check_shell()
         self.check_privileges()
         self.check_tls()
+        self.check_lookup()
         return self.findings
 
     # MCP001 ---------------------------------------------------------------
@@ -629,6 +634,19 @@ class _ServerAudit:
                 arg in ("--pid", "--ipc", "--userns") and nxt == "host"
             ):
                 self.add("MCP006", "medium", where, f"{arg.split('=')[0]} host shares the host's namespace with the container.")
+
+    # MCP008 ---------------------------------------------------------------
+    def check_lookup(self) -> None:
+        command = self.command.strip()
+        if command and not command.startswith(("/", "\\", "~", "$", "%")) and not re.match(r"^[A-Za-z]:[\\/]", command):
+            if "/" in command or "\\" in command:
+                message = f'"{command}" is a relative path, so what runs depends on the folder the client starts in.'
+            else:
+                message = f'"{command}" is found by searching PATH at launch, so a pinned package does not pin the program that starts it.'
+            self.add("MCP008", "low", "command", message)
+        for key in self.env:
+            if key.upper() == "PATH":
+                self.add("MCP008", "medium", f"env.{key}", f"The config sets {key}, which changes where programs are looked up.")
 
     # MCP007 ---------------------------------------------------------------
     def check_tls(self) -> None:

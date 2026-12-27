@@ -11,7 +11,10 @@ AWS_ID = "AK" + "IA" + "ABCDEFGHIJKLMNOP"
 
 
 def audit(servers, key="mcpServers"):
-    return audit_config({key: servers})
+    # MCP008 (PATH lookup) has its own tests; most cases here use short bare commands.
+    result = audit_config({key: servers})
+    result.findings = [item for item in result.findings if item.rule != "MCP008"]
+    return result
 
 
 def rules(result):
@@ -256,7 +259,7 @@ class WholeFileTests(unittest.TestCase):
 
     def test_risky_example_triggers_every_rule(self):
         result = self.load("risky-config.json")
-        self.assertEqual({item.rule for item in result.findings}, {f"MCP00{n}" for n in range(1, 8)})
+        self.assertEqual({item.rule for item in result.findings}, {f"MCP00{n}" for n in range(1, 9)})
         self.assertEqual(len(result.servers), 5)
 
     def test_safe_example_is_clean(self):
@@ -268,6 +271,24 @@ class WholeFileTests(unittest.TestCase):
         result = self.load("risky-config.json")
         order = [item.severity for item in result.findings]
         self.assertEqual(order, sorted(order, key=("high", "medium", "low").index))
+
+
+class LookupTests(unittest.TestCase):
+    def found(self, entry):
+        return [(f.severity, f.where) for f in audit_config({"mcpServers": {"s": entry}}).findings if f.rule == "MCP008"]
+
+    def test_bare_and_relative_commands_are_low(self):
+        for command in ("npx", "./server", "bin\\server.exe"):
+            self.assertEqual(self.found({"command": command}), [("low", "command")], command)
+
+    def test_full_paths_and_variables_are_not_flagged(self):
+        for command in ("/usr/local/bin/npx", "C:\\Tools\\npx.cmd", "~/bin/s", "${HOME}/bin/s", "%APPDATA%\\s.exe"):
+            self.assertEqual(self.found({"command": command}), [], command)
+
+    def test_changing_path_is_medium(self):
+        for key in ("PATH", "Path"):
+            entry = {"command": "/usr/bin/s", "env": {key: "/tmp/bin:/usr/bin"}}
+            self.assertEqual(self.found(entry), [("medium", f"env.{key}")])
 
 
 if __name__ == "__main__":

@@ -2,11 +2,11 @@
   // Same shape as risky-config.json, with each problem fixed.
   "mcpServers": {
     "filesystem": {
-      "command": "npx",
+      "command": "/usr/local/bin/npx",
       "args": ["-y", "@example/server-filesystem@1.2.0", "/home/dev/project/docs"]
     },
     "github": {
-      "command": "npx",
+      "command": "/usr/local/bin/npx",
       "args": ["-y", "example-github-server@2.0.1"],
       "env": { "GITHUB_TOKEN": "${GITHUB_TOKEN}" }
     },
@@ -15,7 +15,7 @@
       "headers": { "Authorization": "Bearer ${DOCS_TOKEN}" }
     },
     "db-tool": {
-      "command": "docker",
+      "command": "/usr/bin/docker",
       "args": [
         "run", "-i", "--rm",
         "-e", "DB_URL",

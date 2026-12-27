@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/rcortez056-spec/mcp-config-audit/actions/workflows/ci.yml/badge.svg)](https://github.com/rcortez056-spec/mcp-config-audit/actions/workflows/ci.yml)
 
-A command-line tool that reads an MCP config file (the JSON that lists the tool servers an AI client starts) and flags risky setups: keys written into the file, servers that fetch whatever version is newest, folders that are too broad, unencrypted URLs, shell strings, extra privileges and turned-off certificate checks.
+A command-line tool that reads an MCP config file (the JSON that lists the tool servers an AI client starts) and flags risky setups: keys written into the file, servers that fetch whatever version is newest, folders that are too broad, unencrypted URLs, shell strings, extra privileges, turned-off certificate checks and commands found through `PATH`.
 
 MCP configs get copied between machines, pasted into chats and committed to repos, and almost nobody reviews them. Each entry is a command that runs with your permissions, so a bad line here is a bad line on your computer.
 
@@ -30,7 +30,7 @@ Pass several files at once, or `-` to read standard input.
 This is the real output for [`examples/risky-config.json`](examples/risky-config.json), a deliberately bad config with fake values:
 
 ```
-examples/risky-config.json: 5 server(s), 11 findings (8 high, 3 medium, 0 low)
+examples/risky-config.json: 5 server(s), 15 findings (8 high, 3 medium, 4 low)
 
 db-tool
   HIGH    MCP003  broad-path            args[5]
@@ -45,6 +45,9 @@ db-tool
   MEDIUM  MCP002  unpinned-package      args[8]
           docker fetches the image "example/db-mcp:latest" with the "latest" tag, which moves, so a new release runs the next time the client starts.
           fix: Pin an exact version (a digest for container images) so the server cannot change under you.
+  LOW     MCP008  path-lookup           command
+          "docker" is found by searching PATH at launch, so a pinned package does not pin the program that starts it.
+          fix: Use the full path to the program, and do not change PATH in the config.
 
 docs-remote
   HIGH    MCP001  hardcoded-secret      headers.Authorization
@@ -61,6 +64,9 @@ filesystem
   MEDIUM  MCP002  unpinned-package      args[1]
           npx fetches the package "@example/server-filesystem" with no version, so a new release runs the next time the client starts.
           fix: Pin an exact version (a digest for container images) so the server cannot change under you.
+  LOW     MCP008  path-lookup           command
+          "npx" is found by searching PATH at launch, so a pinned package does not pin the program that starts it.
+          fix: Use the full path to the program, and do not change PATH in the config.
 
 github
   HIGH    MCP001  hardcoded-secret      env.GITHUB_TOKEN
@@ -69,11 +75,17 @@ github
   MEDIUM  MCP002  unpinned-package      args[1]
           npx fetches the package "example-github-server@latest" with "latest", which is not an exact version, so a new release runs the next time the client starts.
           fix: Pin an exact version (a digest for container images) so the server cannot change under you.
+  LOW     MCP008  path-lookup           command
+          "npx" is found by searching PATH at launch, so a pinned package does not pin the program that starts it.
+          fix: Use the full path to the program, and do not change PATH in the config.
 
 installer
   HIGH    MCP005  shell-exec            args
           Downloads a script and pipes it straight into a shell.
           fix: Run the server program directly. Avoid shell strings and pipe-to-shell installs.
+  LOW     MCP008  path-lookup           command
+          "bash" is found by searching PATH at launch, so a pinned package does not pin the program that starts it.
+          fix: Use the full path to the program, and do not change PATH in the config.
 ```
 
 Run on [`examples/safe-config.json`](examples/safe-config.json), the same servers with each problem fixed, it prints `0 findings` and exits 0.
@@ -91,6 +103,7 @@ Secret values are never printed. A finding gives the place, the kind of value an
 | MCP005 | shell-exec | high / medium | A download piped into a shell, or an encoded PowerShell command, is high. A shell run with `-c` or `/c` is medium |
 | MCP006 | privileged-run | high / medium / low | `sudo`, `--privileged`, `--cap-add SYS_ADMIN` or `ALL` are high. Host `pid`, `ipc` or `userns` is medium. Host networking is low |
 | MCP007 | tls-verification-off | high | `NODE_TLS_REJECT_UNAUTHORIZED=0`, `--insecure` and similar flags |
+| MCP008 | path-lookup | medium / low | Setting `PATH` in `env` is medium. A bare or relative command such as `npx`, which decides what runs at launch, is low |
 
 ## Options and exit codes
 
@@ -118,9 +131,10 @@ JSON, with `//` comments and trailing commas allowed. It looks for server entrie
 
 ## Honest limits
 
-- **It reads text, not behavior.** It never runs a server, resolves a package or contacts a URL, so it cannot tell what a server actually does. A clean report means the file has none of these seven problems, not that the servers are safe.
+- **It reads text, not behavior.** It never runs a server, resolves a package or contacts a URL, so it cannot tell what a server actually does. A clean report means the file has none of these eight problems, not that the servers are safe.
 - **The checks are heuristics.** Secret detection uses secret-looking names plus seven token formats, so it misses other formats and can flag a harmless value that sits under a name like `AUTH_MODE`.
 - **A pin is a text check.** It accepts an exact version or a digest. A container tag such as `1.4.0` can still be re-pointed by whoever owns the image, and only a digest cannot. Launchers it does not recognize (`deno`, custom scripts, `python -m`) are not checked.
+- **A full path is not a guarantee.** The tool does not check who can write to that file.
 - **Paths are checked as written.** It does not expand `$HOME`, resolve relative paths or know what a server does with a folder it is given.
 - **Only the layouts above are read.** A config that keeps its servers somewhere else reports "no MCP servers found". Values pulled in from `.env` files or `${input:...}` prompts are not inspected.
 - **The severity levels are my judgment**, not a published standard.

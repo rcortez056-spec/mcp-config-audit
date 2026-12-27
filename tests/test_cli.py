@@ -26,7 +26,7 @@ class CliTests(unittest.TestCase):
 
     def test_text_report_mentions_rules_and_fixes(self):
         _, out, _ = run([RISKY])
-        for expected in ("MCP001", "MCP007", "fix:", "15 findings"):
+        for expected in ("MCP001", "MCP007", "fix:", "16 findings"):
             self.assertIn(expected, out)
 
     def test_secret_values_never_printed(self):
@@ -41,7 +41,7 @@ class CliTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertEqual(data["counts"]["high"], 8)
         self.assertEqual(data["files"][0]["path"], RISKY)
-        self.assertEqual(len(data["files"][0]["findings"]), 15)
+        self.assertEqual(len(data["files"][0]["findings"]), 16)
 
     def test_fail_on_levels(self):
         low_only = json.dumps({"mcpServers": {"s": {"url": "http://192.168.1.5/mcp"}}})

@@ -36,7 +36,18 @@ RULES = {
         "path-lookup",
         "Use the full path to the program, and do not change PATH in the config.",
     ),
+    "MCP009": (
+        "env-injection",
+        "Remove the variable, or check exactly what it loads before you keep it.",
+    ),
 }
+
+# Environment variables that make a program run code or take extra options at start-up.
+LOADER_VARS = ("LD_PRELOAD", "LD_AUDIT", "DYLD_INSERT_LIBRARIES", "BASH_ENV", "PYTHONSTARTUP")
+OPTION_VARS = (
+    "NODE_OPTIONS", "NODE_PATH", "PYTHONPATH", "PYTHONHOME", "LD_LIBRARY_PATH", "DYLD_LIBRARY_PATH",
+    "JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS", "PERL5OPT", "PERL5LIB", "RUBYOPT", "RUBYLIB",
+)
 
 
 @dataclass(frozen=True)
@@ -473,6 +484,7 @@ class _ServerAudit:
         self.check_privileges()
         self.check_tls()
         self.check_lookup()
+        self.check_injection()
         return self.findings
 
     # MCP001 ---------------------------------------------------------------
@@ -634,6 +646,24 @@ class _ServerAudit:
                 arg in ("--pid", "--ipc", "--userns") and nxt == "host"
             ):
                 self.add("MCP006", "medium", where, f"{arg.split('=')[0]} host shares the host's namespace with the container.")
+
+    # MCP009 ---------------------------------------------------------------
+    def check_injection(self) -> None:
+        pairs = [(f"env.{key}", key, str(value)) for key, value in self.env.items()]
+        for index, arg in enumerate(self.args):  # docker -e NAME=value and similar
+            match = re.match(r"^(?:--env=|-e=?)?([A-Za-z_][A-Za-z0-9_]*)=(.*)$", arg)
+            if match:
+                pairs.append((f"args[{index}]", match.group(1), match.group(2)))
+        for where, key, value in pairs:
+            name, value = key.upper(), value.strip()
+            if not value:
+                continue
+            if name == "NODE_OPTIONS" and re.fullmatch(r"(--max[-_](old|semi)[-_]space[-_]size=\d+\s*)+", value):
+                continue  # memory limits only
+            if name in LOADER_VARS:
+                self.add("MCP009", "high", where, f"{key} makes another file run when the program starts.")
+            elif name in OPTION_VARS:
+                self.add("MCP009", "medium", where, f"{key} can add options or code to the program when it starts.")
 
     # MCP008 ---------------------------------------------------------------
     def check_lookup(self) -> None:

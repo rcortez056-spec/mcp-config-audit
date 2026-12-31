@@ -156,3 +156,7 @@ The suite covers every rule with passing and failing cases and the command-line 
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+## Support
+
+Shared as is. I don't offer free support.
